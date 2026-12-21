@@ -133,7 +133,7 @@ The workflow started from [Nate Herk](https://www.youtube.com/@nateherk)'s outbo
 | 1 | A quote or line break in the form broke the JSON sent to Vapi, so the call was never placed | Every value is inserted with `JSON.stringify` | `special-characters` |
 | 2 | If one of the six answers was missing, Log Complete failed and the lead's row was lost | A missing answer is logged as `N/A` | `missing-outputs` |
 | 3 | A call that never reported `ended` kept n8n polling with no limit | Polling stops 20 minutes after the call was created, and the row says `Timed out` | `never-ends` |
-| 4 | Every ended call was logged as `Complete`, even one cut off by silence or a carrier failure | `Complete` only for normal endings; anything else is `Ended: <reason>` | `silence-timeout` · `failed-to-connect` · `max-duration` |
+| 4 | Every ended call was logged as `Complete`, even one cut off by silence or a carrier failure | `Complete` only for normal endings; anything else is <code>Ended:&nbsp;&lt;reason&gt;</code> | `silence-timeout` · `failed-to-connect` · `max-duration` |
 | 5 | A bad number was logged as "incorrect format", hiding what the lead typed | The number is logged exactly as typed | `bad-phone` |
 | 6 | Local numbers like `0917 123 4567` were rejected | They're called as `+639171234567` (the country code is a setting) | `local-number` |
 | 7 | A node named "Log Voicemal", a setup note pointing to a node that doesn't exist, and `.item` lookups that can fail after the wait loop | Renamed, corrected, and switched to `.first()` | `voicemail` |
