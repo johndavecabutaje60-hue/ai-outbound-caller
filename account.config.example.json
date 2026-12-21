@@ -1,0 +1,16 @@
+{
+  "_readme": "Copy this file to account.config.json (git ignores it) and fill in your own IDs, then run: node scripts/build.mjs",
+  "_receptionist": "The last four are only needed for the Vapi receptionist tools workflow.",
+  "YOUR_VAPI_ASSISTANT_ID": "",
+  "YOUR_VAPI_PHONE_NUMBER_ID": "",
+  "YOUR_SERVICE_INTEREST_OUTPUT_ID": "",
+  "YOUR_MOTIVATION_OUTPUT_ID": "",
+  "YOUR_URGENCY_OUTPUT_ID": "",
+  "YOUR_PAST_EXPERIENCE_OUTPUT_ID": "",
+  "YOUR_BUDGET_OUTPUT_ID": "",
+  "YOUR_INTENT_OUTPUT_ID": "",
+  "YOUR_LEADS_SHEET_ID": "",
+  "YOUR_BOOKINGS_SHEET_ID": "",
+  "YOUR_CUSTOMERS_SHEET_ID": "",
+  "YOUR_GOOGLE_CALENDAR_ID": ""
+}

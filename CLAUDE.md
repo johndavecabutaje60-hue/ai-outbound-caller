@@ -1,10 +1,13 @@
 # AventCallAI – n8n Workflows
 
-n8n workflow exports (JSON) for an AI voice calling setup built on Vapi. Workflows are edited here as JSON, then re-imported into n8n.
+n8n workflow exports (JSON) for an AI voice calling setup built on Vapi. Workflows are edited here as JSON, built with your IDs filled in, then re-imported into n8n. The repo is public on GitHub (`johndavecabutaje60-hue/ai-outbound-caller`), so the workflow files hold placeholders, not account IDs (see Secrets).
 
 ## Files
 - `workflows/outbound_lead_qualifier.json` (export name `qnmu6GajES32L29K-Outbound_Lead_Qualifier.json`): the outbound caller agent.
 - `workflows/vapi_receptionist_tools.json` (export name `ecBP0TAc1ajXyeAY-Vapi_Voice_Receptionist_Tools.json`): tools for the inbound Vapi receptionist.
+- `account.config.json` (git-ignored; template `account.config.example.json`): the real value for every `YOUR_...` placeholder.
+- `scripts/build.mjs`: fills the placeholders in → `dist/` (git-ignored), the files to import. `scripts/simulate.mjs`: the simulated test.
+- `README.md` with its images in `docs/images/`.
 
 ## Outbound Lead Qualifier – flow
 1. **On form submission** (n8n Form Trigger): Name, Phone Number, Email, Company Name, Role, Request, Company Size.
@@ -20,7 +23,7 @@ All logging goes to one Google Sheet ("Form Submission Outbound Caller", Sheet1)
 
 Date is written in Philippine time: the workflow settings set `"timezone": "Asia/Manila"`, which overrides the n8n server's timezone (n8n's default is America/New_York).
 
-Vapi structured output IDs used in Log Complete:
+Vapi structured output IDs used in Log Complete (placeholders; the real IDs are in `account.config.json`):
 | Column | Structured output ID |
 |---|---|
 | Intent? | YOUR_INTENT_OUTPUT_ID |
@@ -44,7 +47,10 @@ Vapi structured output IDs used in Log Complete:
 
 ## Secrets
 - Exports contain credential **references** (id and name), not API keys. Never add API keys or tokens to these files.
-- Assistant ID, phone number ID and Google Sheet ID are in the JSON. Keep the repo private.
+- The repo is public. In tracked files, every value that belongs to the account is a placeholder: `YOUR_VAPI_ASSISTANT_ID`, `YOUR_VAPI_PHONE_NUMBER_ID`, the six `YOUR_..._OUTPUT_ID`s, `YOUR_LEADS_SHEET_ID`, and for the receptionist `YOUR_BOOKINGS_SHEET_ID`, `YOUR_CUSTOMERS_SHEET_ID`, `YOUR_GOOGLE_CALENDAR_ID`. The form's example phone number is a sample (`+63 917 123 4567`). The real values are only in `account.config.json`. Never write them into a tracked file, and never print them into the README, commit messages or images.
+- `node scripts/build.mjs` writes `dist/` with the real values. To bring back a workflow exported from n8n: `node scripts/build.mjs --to-public <export.json> workflows/<name>.json`. It refuses exports with pinned data, or with an ID that isn't in `account.config.json` yet.
+- A new account value (e.g. another sheet) gets a new `YOUR_...` key in `account.config.json` and an empty one in `account.config.example.json`.
+- The pre-commit hook (`.githooks/pre-commit`, on via `git config core.hooksPath .githooks`) runs `node scripts/build.mjs --check`. It blocks a commit when a staged file holds a value from `account.config.json`, or when a workflow's assistant, phone number, structured-output, sheet or calendar ID isn't a placeholder.
 - Credentials needed in n8n: Vapi API key as a Bearer Auth credential (used by both Vapi HTTP nodes), and Google Sheets OAuth2.
 
 ## Testing
@@ -53,8 +59,8 @@ Run the simulated test after every change, before importing:
 - It runs the real outbound workflow on the local n8n in 13 scenarios: normal call, special characters, missing answers, voicemail, no answer, busy, provider error, silence timeout, failed to connect, max duration, a call that never ends (20-minute cap), a local number and a bad phone number.
 - Vapi and Google Sheets are mocked on 127.0.0.1, so no calls are made and nothing is written to the sheet.
 - The waits are shortened to 1 s, and the temporary harness workflows are deleted afterwards.
-- Options: `--verbose` shows each scenario's path, the body sent to Vapi and the sheet row; `--only a,b` runs a subset; `--keep` keeps the harness workflows.
+- Options: `--verbose` shows each scenario's path, the body sent to Vapi and the sheet row; `--only a,b` runs a subset; `--keep` keeps the harness workflows; `--workflow dist/outbound_lead_qualifier.json` tests the build with the real IDs (the default is the public file in `workflows/`).
 - Starting n8n can take about 2 minutes the first time after a reboot.
 
 ## Deploy
-Import into n8n via Workflows → Import from File (or paste the JSON), reconnect credentials, then test with the form's test URL before activating.
+Run `node scripts/build.mjs`, then import `dist/outbound_lead_qualifier.json` (not the file in `workflows/`, which has placeholders) via Workflows → Import from File, reconnect credentials, then test with the form's test URL before activating.

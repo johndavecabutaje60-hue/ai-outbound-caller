@@ -13,14 +13,16 @@
 // n8n takes about 2 minutes here, so they share one start). They are never activated, carry no
 // credentials, can only reach 127.0.0.1, and are deleted afterwards (unless --keep).
 //
-// Usage: node scripts/simulate.mjs [--env <.env with N8N_URL and N8N_API_KEY>] [--only a,b] [--verbose] [--keep]
-//   --env      default: .env in the project root. N8N_URL must be a local n8n (localhost / 127.0.0.1).
-//   --only     run only these scenarios (comma-separated keys, see SCENARIOS below)
-//   --verbose  print the path, the body sent to Vapi and the row logged, for every scenario
-//   --keep     keep the harness workflows (and their executions) in n8n for inspection
+// Usage: node scripts/simulate.mjs [--env <.env with N8N_URL and N8N_API_KEY>] [--workflow <file>] [--only a,b] [--verbose] [--keep]
+//   --env       default: .env in the project root. N8N_URL must be a local n8n (localhost / 127.0.0.1).
+//   --workflow  the workflow to test. Default: workflows/outbound_lead_qualifier.json (the public file,
+//               with placeholders). Pass dist/outbound_lead_qualifier.json to test the build with your IDs.
+//   --only      run only these scenarios (comma-separated keys, see SCENARIOS below)
+//   --verbose   print the path, the body sent to Vapi and the row logged, for every scenario
+//   --keep      keep the harness workflows (and their executions) in n8n for inspection
 
 import { readFileSync, existsSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -28,7 +30,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const WORKFLOW = join(ROOT, 'workflows', 'outbound_lead_qualifier.json');
 const HARNESS_PREFIX = 'TEST harness: Outbound Lead Qualifier';
 const BATCH_TIMEOUT_MS = 8 * 60_000;
 
@@ -37,11 +38,15 @@ const flag = (name) => { const i = args.indexOf(name); return i === -1 ? undefin
 const verbose = args.includes('--verbose');
 const keep = args.includes('--keep');
 const only = flag('--only')?.split(',').map((s) => s.trim()).filter(Boolean);
+const WORKFLOW = resolve(flag('--workflow') ?? join(ROOT, 'workflows', 'outbound_lead_qualifier.json'));
 
 function fail(msg) {
   console.error(msg);
   process.exit(1);
 }
+
+if (!existsSync(WORKFLOW)) fail(`Workflow not found: ${WORKFLOW}`);
+const wf = JSON.parse(readFileSync(WORKFLOW, 'utf8'));
 
 const envPath = flag('--env') ?? join(ROOT, '.env');
 if (existsSync(envPath)) process.loadEnvFile(envPath);
@@ -68,14 +73,11 @@ async function api(method, path, body) {
 
 // ---------------------------------------------------------------- scenarios
 
-const SO = {
-  'Service Interest': 'YOUR_SERVICE_INTEREST_OUTPUT_ID',
-  Motivation: 'YOUR_MOTIVATION_OUTPUT_ID',
-  Urgency: 'YOUR_URGENCY_OUTPUT_ID',
-  'Past Experience': 'YOUR_PAST_EXPERIENCE_OUTPUT_ID',
-  Budget: 'YOUR_BUDGET_OUTPUT_ID',
-  'Intent?': 'YOUR_INTENT_OUTPUT_ID',
-};
+// Structured-output ID per sheet column, read from Log Complete: placeholders in the public file,
+// your real IDs in dist/. The mock call returns its answers under these IDs.
+const SO = Object.fromEntries(Object.entries(wf.nodes.find((n) => n.name === 'Log Complete')?.parameters.columns?.value ?? {})
+  .map(([col, expr]) => [col, String(expr).match(/structuredOutputs\?\.\['([^']+)'\]/)?.[1]])
+  .filter(([, id]) => id));
 const ANSWERS = {
   'Service Interest': 'AI receptionist',
   Motivation: 'Missing calls after hours',
@@ -84,6 +86,7 @@ const ANSWERS = {
   Budget: '$300 a month',
   'Intent?': true,
 };
+for (const col of Object.keys(ANSWERS)) if (!SO[col]) fail(`Log Complete does not read a structured output for "${col}".`);
 const NA = Object.fromEntries(Object.keys(SO).map((col) => [col, 'N/A']));
 const lead = (phone, extra = {}) => ({
   Name: 'Maria Santos',
@@ -373,7 +376,6 @@ function check(s, execution, st, assistantId, okDates) {
 
 // ---------------------------------------------------------------- main
 
-const wf = JSON.parse(readFileSync(WORKFLOW, 'utf8'));
 const TIMEZONE = wf.settings?.timezone; // the Date column must be written in this timezone
 const assistantId = wf.nodes.find((n) => n.name === 'vapi')?.parameters.jsonBody.match(/"assistantId": "([^"]+)"/)?.[1];
 const selected = only ? SCENARIOS.filter((s) => only.includes(s.key)) : SCENARIOS;

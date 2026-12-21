@@ -1,0 +1,15 @@
+{
+  "name": "ai-outbound-caller",
+  "private": true,
+  "type": "module",
+  "description": "n8n workflow that calls new form leads with a Vapi voice agent, qualifies them and logs every outcome to Google Sheets",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/simulate.mjs",
+    "test:verbose": "node scripts/simulate.mjs --verbose",
+    "test:dist": "node scripts/build.mjs && node scripts/simulate.mjs --workflow dist/outbound_lead_qualifier.json"
+  }
+}

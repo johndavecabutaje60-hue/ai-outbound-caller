@@ -1,3 +1,10 @@
 # Local secrets: scripts/simulate.mjs can read N8N_URL and N8N_API_KEY from .env
 .env
 .env.*
+!.env.example
+
+# Your account's real IDs (copy account.config.example.json). Never committed.
+account.config.json
+
+# Import-ready workflows with your IDs filled in: node scripts/build.mjs
+dist/

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a commit that would publish your real IDs from account.config.json.
+# Turn it on once per clone: git config core.hooksPath .githooks
+exec node scripts/build.mjs --check
