@@ -1,0 +1,1523 @@
+{
+  "name": "Vapi Voice Receptionist - Tools",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vapi-receptionist-tools",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "754c9295-9bc2-4ce2-ba3f-bf9a546d1476",
+      "name": "Vapi Tool Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -1744,
+        -80
+      ],
+      "webhookId": "ebf52f88-7851-4abc-b890-191a7c3605c7"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Receptionist settings (edit these) =====\nconst BUSINESS_NAME = 'Plumber io';  // business name\nconst TIMEZONE = 'Asia/Singapore';   // business timezone\nconst OPEN_HOUR = 9;                  // opening hour (24h)\nconst CLOSE_HOUR = 17;                // closing hour (24h)\nconst SLOT_MINUTES = 30;              // default appointment length\n// ==============================================\n\nconst body = $input.first().json.body || {};\nconst msg = body.message || body;\n\nlet list = [];\nif (Array.isArray(msg.toolCallList) && msg.toolCallList.length) list = msg.toolCallList;\nelse if (Array.isArray(msg.toolCalls) && msg.toolCalls.length) list = msg.toolCalls;\nelse if (Array.isArray(msg.toolWithToolCallList)) list = msg.toolWithToolCallList.map(t => t.toolCall).filter(Boolean);\n\nconst tc = list[0] || {};\nconst fn = tc.function || {};\nlet args = fn.arguments || {};\nif (typeof args === 'string') {\n  try { args = JSON.parse(args); } catch (e) { args = {}; }\n}\n\nconst callerPhone = (msg.call && msg.call.customer && msg.call.customer.number) || (msg.customer && msg.customer.number) || '';\nconst phone = String(args.phone || callerPhone || '').trim();\nconst phoneDigits = phone.replace(/\\D/g, '');\n\nconst parseTime = (v) => {\n  if (!v) return null;\n  const d = DateTime.fromISO(String(v), { zone: TIMEZONE });\n  return d.isValid ? d : null;\n};\n\nconst duration = Number(args.duration_minutes) || SLOT_MINUTES;\nconst start = parseTime(args.start_time || args.new_start_time);\nconst end = start ? start.plus({ minutes: duration }) : null;\nconst now = DateTime.now().setZone(TIMEZONE);\n\nlet day = args.date ? DateTime.fromISO(String(args.date), { zone: TIMEZONE }) : null;\nif (!day || !day.isValid) day = start ? start : now;\nconst dayStart = day.startOf('day').set({ hour: OPEN_HOUR });\nconst dayEnd = day.startOf('day').set({ hour: CLOSE_HOUR });\n\nconst withinHours = !!(start && end && start >= now &&\n  start >= start.startOf('day').set({ hour: OPEN_HOUR }) &&\n  end <= start.startOf('day').set({ hour: CLOSE_HOUR }));\n\nconst name = String(args.new_name || args.name || '').trim();\nconst serviceType = String(args.service_type || args.service || '').trim() || 'General plumbing';\nconst serviceDetails = String(args.service_details || args.issue_details || args.details || '').trim() || 'Not provided';\nconst address = String(args.address || args.service_address || '').trim() || 'Not provided';\n\nreturn [{\n  json: {\n    businessName: BUSINESS_NAME,\n    serviceType,\n    serviceDetails,\n    address,\n    toolCallId: tc.id || '',\n    toolName: fn.name || '',\n    args,\n    name,\n    phone,\n    phoneDigits,\n    timezone: TIMEZONE,\n    slotMinutes: duration,\n    startIso: start ? start.toISO() : '',\n    endIso: end ? end.toISO() : '',\n    startSpoken: start ? start.toFormat(\"cccc, LLLL d 'at' h:mm a\") : '',\n    withinHours,\n    dayStartIso: dayStart.toISO(),\n    dayEndIso: dayEnd.toISO(),\n    daySpoken: dayStart.toFormat('cccc, LLLL d'),\n    nowIso: now.toISO(),\n  },\n}];"
+      },
+      "id": "c560a4b8-35e7-48e5-8874-6c94a35bed2d",
+      "name": "Parse Vapi Tool Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "check_availability"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "check_availability"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "book_appointment"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "book_appointment"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "reschedule_appointment"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reschedule_appointment"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.toolName }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "change_name"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "change_name"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unknown tool"
+        }
+      },
+      "id": "15f4c38e-e36f-4ccd-b462-5d32c5913e62",
+      "name": "Route by Tool",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -464,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $('Parse Vapi Tool Call').first().json.dayStartIso }}",
+        "timeMax": "={{ $('Parse Vapi Tool Call').first().json.dayEndIso }}",
+        "options": {
+          "orderBy": "startTime",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "id": "3cbe99e8-8596-4571-ad96-90a9ad3e3e23",
+      "name": "Get Events for Day",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        -80,
+        80
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Parse Vapi Tool Call').first().json;\nconst zone = p.timezone;\nconst events = $input.all().map(i => i.json).filter(e => e && e.start);\n\nif (events.some(e => e.start.date && !e.start.dateTime)) {\n  return [{ json: { result: 'Sorry, there are no open times on ' + p.daySpoken + '.' } }];\n}\n\nconst busy = events\n  .filter(e => e.start.dateTime && e.end && e.end.dateTime)\n  .map(e => ({ s: DateTime.fromISO(e.start.dateTime).toMillis(), e: DateTime.fromISO(e.end.dateTime).toMillis() }));\n\nconst now = DateTime.now().setZone(zone);\nconst dayEnd = DateTime.fromISO(p.dayEndIso, { zone });\nlet cursor = DateTime.fromISO(p.dayStartIso, { zone });\nconst free = [];\n\nwhile (cursor.plus({ minutes: p.slotMinutes }) <= dayEnd) {\n  const s = cursor.toMillis();\n  const e = cursor.plus({ minutes: p.slotMinutes }).toMillis();\n  const clash = busy.some(b => s < b.e && e > b.s);\n  if (!clash && cursor > now) free.push(cursor.toFormat('h:mm a'));\n  cursor = cursor.plus({ minutes: p.slotMinutes });\n}\n\nconst result = free.length\n  ? 'Open times on ' + p.daySpoken + ' (' + zone + '): ' + free.slice(0, 12).join(', ') + (free.length > 12 ? ', and more.' : '.')\n  : 'Sorry, there are no open times on ' + p.daySpoken + '.';\n\nreturn [{ json: { result } }];"
+      },
+      "id": "203e6178-d050-4f8c-9a68-e65244398c51",
+      "name": "Compute Open Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: $json.result }] }) }}",
+        "options": {}
+      },
+      "id": "709d19f6-628d-4f20-b18c-bb6bac48e5e6",
+      "name": "Reply Availability",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "timeMin": "={{ $('Parse Vapi Tool Call').first().json.startIso }}",
+        "timeMax": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+        "options": {
+          "outputFormat": "availability"
+        }
+      },
+      "id": "21820e40-aff4-4c79-98b0-94281dd4f9e7",
+      "name": "Check Slot Is Free",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        -784,
+        464
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.available }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $('Parse Vapi Tool Call').first().json.withinHours }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "012e4a36-558a-41ef-a0db-529a554da39e",
+      "name": "Slot Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -624,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "start": "={{ $('Parse Vapi Tool Call').first().json.startIso }}",
+        "end": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+        "additionalFields": {
+          "description": "={{ 'Name: ' + $('Parse Vapi Tool Call').first().json.name + '\\nPhone: ' + $('Parse Vapi Tool Call').first().json.phone + '\\nService: ' + $('Parse Vapi Tool Call').first().json.serviceType + '\\nProblem details: ' + $('Parse Vapi Tool Call').first().json.serviceDetails + '\\nAddress: ' + $('Parse Vapi Tool Call').first().json.address + '\\nCaller ID: ' + $('Parse Vapi Tool Call').first().json.phoneDigits + '\\nBooked by: ' + $('Parse Vapi Tool Call').first().json.businessName + ' AI receptionist' }}",
+          "location": "={{ $('Parse Vapi Tool Call').first().json.address }}",
+          "summary": "={{ $('Parse Vapi Tool Call').first().json.businessName + ' - ' + $('Parse Vapi Tool Call').first().json.serviceType + ' - ' + $('Parse Vapi Tool Call').first().json.name }}"
+        }
+      },
+      "id": "cc0eba1e-c079-4b9b-aa65-cfd2904f9519",
+      "name": "Create Appointment",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        -464,
+        464
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_BOOKINGS_SHEET_ID",
+          "cachedResultName": "receptionist booking",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.id }}",
+            "name": "={{ $('Parse Vapi Tool Call').first().json.name }}",
+            "phone": "={{ $('Parse Vapi Tool Call').first().json.phone }}",
+            "start": "={{ $('Parse Vapi Tool Call').first().json.startIso }}",
+            "end": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+            "status": "booked",
+            "updated_at": "={{ $now.toISO() }}",
+            "service": "={{ $('Parse Vapi Tool Call').first().json.serviceType }}",
+            "details": "={{ $('Parse Vapi Tool Call').first().json.serviceDetails }}",
+            "address": "={{ $('Parse Vapi Tool Call').first().json.address }}"
+          },
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "details",
+              "displayName": "details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "address",
+              "displayName": "address",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "event_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "8225870b-9ef2-4568-98c9-86b9d9e447ac",
+      "name": "Log Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -304,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_CUSTOMERS_SHEET_ID",
+          "cachedResultName": "CUSTOMERS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_CUSTOMERS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 826963272,
+          "cachedResultName": "Sheet2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_CUSTOMERS_SHEET_ID/edit#gid=826963272"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Parse Vapi Tool Call').first().json.phone }}",
+            "name": "={{ $('Parse Vapi Tool Call').first().json.name }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "phone"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "ca180a8a-f31b-4431-998b-f00334f59ba7",
+      "name": "Save Customer",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -160,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'Booked with ' + $('Parse Vapi Tool Call').first().json.businessName + ': ' + $('Parse Vapi Tool Call').first().json.serviceType + ' for ' + $('Parse Vapi Tool Call').first().json.name + ' on ' + $('Parse Vapi Tool Call').first().json.startSpoken + '.' }] }) }}",
+        "options": {}
+      },
+      "id": "0dabd502-d0b6-406b-b6f4-b6da84b65b5f",
+      "name": "Reply Booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -304,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'That time is not available. Please offer the caller another time within business hours.' }] }) }}",
+        "options": {}
+      },
+      "id": "15f8a0ef-b394-447d-9a27-7858307956d0",
+      "name": "Reply Slot Taken (Book)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -720,
+        736
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "limit": 1,
+        "timeMin": "={{ $('Parse Vapi Tool Call').first().json.nowIso }}",
+        "timeMax": "={{ $now.plus({ days: 180 }).toISO() }}",
+        "options": {
+          "orderBy": "startTime",
+          "query": "={{ $('Parse Vapi Tool Call').first().json.phoneDigits }}",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "id": "a052f069-8893-4e0d-ad6f-8195b263d638",
+      "name": "Find Appointment (Reschedule)",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        880,
+        80
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "a0657244-1dc0-4be5-91d5-bbd0ed437f68",
+      "name": "Appointment Found? (Reschedule)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "timeMin": "={{ $('Parse Vapi Tool Call').first().json.startIso }}",
+        "timeMax": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+        "options": {
+          "outputFormat": "availability"
+        }
+      },
+      "id": "4c3cfa5d-7f20-434c-8c03-c829c4876709",
+      "name": "Check New Slot Is Free",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1184,
+        80
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.available }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $('Parse Vapi Tool Call').first().json.withinHours }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b929b02a-21de-4791-89fc-ac6e21d15104",
+      "name": "New Slot Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "eventId": "={{ $('Find Appointment (Reschedule)').item.json.id }}",
+        "updateFields": {
+          "end": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+          "start": "={{ $('Parse Vapi Tool Call').first().json.startIso }}"
+        }
+      },
+      "id": "8935cc15-dba7-49f0-9584-df1794b44804",
+      "name": "Move Appointment",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1504,
+        80
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_BOOKINGS_SHEET_ID",
+          "cachedResultName": "receptionist booking",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.id }}",
+            "start": "={{ $('Parse Vapi Tool Call').first().json.startIso }}",
+            "end": "={{ $('Parse Vapi Tool Call').first().json.endIso }}",
+            "status": "rescheduled",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "event_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "4b077d19-9391-4a77-936f-adc14f85b513",
+      "name": "Log Reschedule",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1632,
+        80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'Rescheduled to ' + $('Parse Vapi Tool Call').first().json.startSpoken + '.' }] }) }}",
+        "options": {}
+      },
+      "id": "b9ff9376-f32e-4883-9983-14ac16b054b8",
+      "name": "Reply Rescheduled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1744,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'That new time is not available. Please offer the caller another time within business hours.' }] }) }}",
+        "options": {}
+      },
+      "id": "e29c2ae8-118f-4dad-9b12-d59310648238",
+      "name": "Reply Slot Taken (Reschedule)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1408,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'I could not find an upcoming appointment for this phone number. Ask the caller to confirm the phone number used when booking.' }] }) }}",
+        "options": {}
+      },
+      "id": "5048cd5d-c464-41f7-b743-afe319c54140",
+      "name": "Reply Not Found (Reschedule)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        976,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "limit": 1,
+        "timeMin": "={{ $('Parse Vapi Tool Call').first().json.nowIso }}",
+        "timeMax": "={{ $now.plus({ days: 180 }).toISO() }}",
+        "options": {
+          "orderBy": "startTime",
+          "query": "={{ $('Parse Vapi Tool Call').first().json.phoneDigits }}",
+          "recurringEventHandling": "expand"
+        }
+      },
+      "id": "7cb8ebc7-4db2-4b13-8c26-8406df5b0733",
+      "name": "Find Appointment (Name)",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        -1760,
+        208
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3ef979a6-383d-43a9-8de3-0ee5a068d9c7",
+      "name": "Appointment Found? (Name)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1600,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_CALENDAR_ID",
+          "cachedResultName": "apointment reschedule"
+        },
+        "eventId": "={{ $('Find Appointment (Name)').item.json.id }}",
+        "updateFields": {
+          "description": "={{ String($('Find Appointment (Name)').item.json.description || '').replace(/^Name: .*$/m, 'Name: ' + $('Parse Vapi Tool Call').first().json.name) }}",
+          "summary": "={{ String($('Find Appointment (Name)').item.json.summary || '').includes(' - ') ? String($('Find Appointment (Name)').item.json.summary).replace(/ - [^-]*$/, ' - ' + $('Parse Vapi Tool Call').first().json.name) : $('Parse Vapi Tool Call').first().json.businessName + ' - ' + $('Parse Vapi Tool Call').first().json.name }}"
+        }
+      },
+      "id": "ca9fc683-6c32-4f50-b702-4d99b9c7548a",
+      "name": "Rename Appointment",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        -1456,
+        208
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "Zk8AObkPhZuCEqDS",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_BOOKINGS_SHEET_ID",
+          "cachedResultName": "receptionist booking",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_BOOKINGS_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_id": "={{ $json.id }}",
+            "name": "={{ $('Parse Vapi Tool Call').first().json.name }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "event_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "da0135b6-b999-40ef-9bae-757c2039c2a5",
+      "name": "Update Booking Name",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1312,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_CUSTOMERS_SHEET_ID",
+          "cachedResultName": "CUSTOMERS",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_CUSTOMERS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": 826963272,
+          "cachedResultName": "Sheet2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_CUSTOMERS_SHEET_ID/edit#gid=826963272"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Parse Vapi Tool Call').first().json.phone }}",
+            "name": "={{ $('Parse Vapi Tool Call').first().json.name }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "phone"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "fd3c6b8f-f0a1-4306-a91f-99b72ae463ed",
+      "name": "Update Customer Name",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1168,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'Updated the name on the appointment to ' + $('Parse Vapi Tool Call').first().json.name + '.' }] }) }}",
+        "options": {}
+      },
+      "id": "21e5b22c-96cf-418a-bf49-ae110e499175",
+      "name": "Reply Name Updated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -1296,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'I could not find an upcoming appointment for this phone number. Ask the caller to confirm the phone number used when booking.' }] }) }}",
+        "options": {}
+      },
+      "id": "9deff0e3-3daa-4508-8cdb-ea8fd93eab26",
+      "name": "Reply Not Found (Name)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -1712,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [{ toolCallId: $('Parse Vapi Tool Call').first().json.toolCallId, result: 'Sorry, I could not do that. Unknown tool: ' + $('Parse Vapi Tool Call').first().json.toolName }] }) }}",
+        "options": {}
+      },
+      "id": "298e2acb-e876-4b13-8119-470433ac40fe",
+      "name": "Reply Unknown Tool",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -160,
+        -368
+      ]
+    }
+  ],
+  "connections": {
+    "Vapi Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Parse Vapi Tool Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vapi Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Route by Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Tool": {
+      "main": [
+        [
+          {
+            "node": "Get Events for Day",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Slot Is Free",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Appointment (Reschedule)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Appointment (Name)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Unknown Tool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Events for Day": {
+      "main": [
+        [
+          {
+            "node": "Compute Open Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Open Slots": {
+      "main": [
+        [
+          {
+            "node": "Reply Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Slot Is Free": {
+      "main": [
+        [
+          {
+            "node": "Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Create Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Slot Taken (Book)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Appointment": {
+      "main": [
+        [
+          {
+            "node": "Log Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Booking": {
+      "main": [
+        [
+          {
+            "node": "Save Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Customer": {
+      "main": [
+        [
+          {
+            "node": "Reply Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointment (Reschedule)": {
+      "main": [
+        [
+          {
+            "node": "Appointment Found? (Reschedule)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appointment Found? (Reschedule)": {
+      "main": [
+        [
+          {
+            "node": "Check New Slot Is Free",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Found (Reschedule)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check New Slot Is Free": {
+      "main": [
+        [
+          {
+            "node": "New Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Move Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Slot Taken (Reschedule)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move Appointment": {
+      "main": [
+        [
+          {
+            "node": "Log Reschedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Reschedule": {
+      "main": [
+        [
+          {
+            "node": "Reply Rescheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointment (Name)": {
+      "main": [
+        [
+          {
+            "node": "Appointment Found? (Name)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appointment Found? (Name)": {
+      "main": [
+        [
+          {
+            "node": "Rename Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Not Found (Name)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rename Appointment": {
+      "main": [
+        [
+          {
+            "node": "Update Booking Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Booking Name": {
+      "main": [
+        [
+          {
+            "node": "Update Customer Name",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Customer Name": {
+      "main": [
+        [
+          {
+            "node": "Reply Name Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 1,
+  "meta": null,
+  "active": true
+}
