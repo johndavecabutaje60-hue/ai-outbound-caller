@@ -39,52 +39,45 @@ A lead fills in your form. Seconds later, your Vapi voice agent calls them, gree
 
 <img src="docs/images/how-it-works.png" alt="Five steps: a lead fills in the form, n8n cleans the phone number, the Vapi agent calls, it qualifies the lead, and the result lands in the sheet with one of six statuses" width="100%">
 
-The same flow node by node, with the names you'll see in n8n:
+The logic behind it:
 
 ```mermaid
 flowchart TD
-    F(["📝 <b>On form submission</b>"]) --> S["🧹 <b>Standardize Data</b><br/>phone number → E.164"]
-    S --> P{"Incorrect<br/>Phone?"}
-    P -- yes --> LI["<b>Log Incorrect Phone</b><br/><i>Incorrect Phone #35;</i>"]
-    P -- no --> V["📞 <b>vapi</b><br/>POST /call"]
-    V --> W["⏳ <b>Wait</b><br/>60 s"]
-    W --> G["<b>Get Call Details</b><br/>GET /call/:id"]
-    G --> L["<b>Limit</b>"]
-    L --> E{"Ended?"}
-    E -- no --> T{"Timed Out?<br/><i>20 min since the<br/>call was created</i>"}
-    T -- no --> PL["⏳ <b>Polling</b><br/>10 s"]
-    PL --> G
-    T -- yes --> LT["<b>Log Timed Out</b><br/><i>Timed out (last status: …)</i>"]
-    E -- yes --> CF{"Call<br/>Failed?"}
-    CF -- yes --> LF["<b>Log Call Failed</b><br/><i>Call Failed: reason</i>"]
-    CF -- no --> VM{"Voicemail?"}
-    VM -- yes --> LV["<b>Log Voicemail</b><br/><i>Call Back</i>"]
-    VM -- no --> LC["<b>Log Complete</b><br/><i>Complete, or Ended: reason</i>"]
+    A(["📝 <b>A lead submits the form</b>"]) --> B{"Can the number<br/>be dialed?"}
+    B -- no --> X["🔴 <b>Incorrect Phone #35;</b><br/><i>no call placed</i>"]
+    B -- yes --> C["📞 <b>Vapi places the call</b><br/><i>with the lead's name, company and request</i>"]
+    C --> D["⏳ <b>n8n checks on the call</b><br/><i>after 60 s, then every 10 s</i>"]
+    D --> E{"Has the call<br/>ended?"}
+    E -- not yet --> D
+    E -- "not after 20 min" --> T["🟠 <b>Timed out</b>"]
+    E -- yes --> F{"How did<br/>it end?"}
+    F -- "no answer, busy<br/>or an error" --> CF["🔴 <b>Call Failed</b>"]
+    F -- voicemail --> CB["🟡 <b>Call Back</b>"]
+    F -- cut off --> EN["🟠 <b>Ended: reason</b><br/><i>answers kept</i>"]
+    F -- normally --> OK["✅ <b>Complete</b><br/><i>with the six answers</i>"]
 
-    classDef trigger fill:#EEF0FF,stroke:#5B5BD6,color:#1E1B4B
-    classDef vapi fill:#F3E8FF,stroke:#8B5CF6,color:#2E1065
+    classDef step fill:#EEF0FF,stroke:#5B5BD6,color:#1E1B4B
     classDef good fill:#E7F7EA,stroke:#0AAC23,color:#0B3D16
     classDef warning fill:#FFF6DB,stroke:#FBB315,color:#3D2E00
     classDef serious fill:#FDEEE6,stroke:#F18A59,color:#4A1E08
     classDef critical fill:#FCE8E8,stroke:#DC3C3D,color:#4A0B0B
-    class F trigger
-    class V,G vapi
-    class LC good
-    class LV warning
-    class LT serious
-    class LF,LI critical
+    class A,C,D step
+    class OK good
+    class CB warning
+    class T,EN serious
+    class X,CF critical
 ```
 
 **Every row gets exactly one Status:**
 
-| Status | When | Written by |
+| Status | When | Logged by |
 |---|---|---|
-| ✅ `Complete` | The call ended normally: the lead or the agent hung up, or the call was forwarded | Log Complete |
-| 🟡 `Call Back` | The call reached voicemail | Log Voicemail |
-| 🟠 `Ended: <reason>` | The call was cut off, e.g. `silence-timed-out`, `exceeded-max-duration` or `twilio-failed-to-connect-call`. Any answers already captured are kept | Log Complete |
-| 🟠 `Timed out (last status: …)` | The call still hadn't ended 20 minutes after it was created, so n8n stopped checking | Log Timed Out |
-| 🔴 `Call Failed: <reason>` | No answer, a busy line, or an error | Log Call Failed |
-| 🔴 `Incorrect Phone #` | The number can't be turned into one that can be dialed. No call is placed, and the number is logged as the lead typed it | Log Incorrect Phone |
+| ✅&nbsp;<code>Complete</code> | The call ended normally: the lead or the agent hung up, or the call was forwarded | Log&nbsp;Complete |
+| 🟡&nbsp;<code>Call&nbsp;Back</code> | The call reached voicemail | Log&nbsp;Voicemail |
+| 🟠&nbsp;<code>Ended:&nbsp;&lt;reason&gt;</code> | The call was cut off, e.g. `silence-timed-out`, `exceeded-max-duration` or `twilio-failed-to-connect-call`. Any answers already captured are kept | Log&nbsp;Complete |
+| 🟠&nbsp;<code>Timed&nbsp;out&nbsp;(last&nbsp;status:&nbsp;…)</code> | The call still hadn't ended 20 minutes after it was created, so n8n stopped checking | Log&nbsp;Timed&nbsp;Out |
+| 🔴&nbsp;<code>Call&nbsp;Failed:&nbsp;&lt;reason&gt;</code> | No answer, a busy line, or an error | Log&nbsp;Call&nbsp;Failed |
+| 🔴&nbsp;<code>Incorrect&nbsp;Phone&nbsp;#</code> | The number can't be turned into one that can be dialed. No call is placed, and the number is logged as the lead typed it | Log&nbsp;Incorrect&nbsp;Phone |
 
 ---
 
