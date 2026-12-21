@@ -80,7 +80,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Normalize phone numbers from any country to E.164 (+<country code><number>)\nconst items = $input.all();\n\nreturn items.map(item => {\n  const raw = String(item.json['Phone Number'] ?? '').trim();\n\n  // Keep digits only (drops +, spaces, dashes, brackets)\n  let digits = raw.replace(/[^0-9]/g, '');\n\n  // \"00\" international prefix instead of \"+\" (e.g. 0063...)\n  if (!raw.startsWith('+') && digits.startsWith('00')) {\n    digits = digits.slice(2);\n  }\n\n  // E.164: country code + number, 8-15 digits, never starts with 0\n  // (a leading 0 means a local number without a country code)\n  const valid = digits.length >= 8 && digits.length <= 15 && !digits.startsWith('0');\n\n  return {\n    json: {\n      ...item.json,\n      'Phone Number': valid ? '+' + digits : 'incorrect format'\n    }\n  };\n});"
+        "jsCode": "// Normalize phone numbers from any country to E.164 (+<country code><number>)\n\n// Country code added to local numbers typed without one (leading 0),\n// e.g. 0917 123 4567 -> +639171234567. '63' = Philippines. Set to '' to reject local numbers.\nconst DEFAULT_COUNTRY_CODE = '63';\n\nconst items = $input.all();\n\nreturn items.map(item => {\n  const raw = String(item.json['Phone Number'] ?? '').trim();\n\n  // Keep digits only (drops +, spaces, dashes, brackets)\n  let digits = raw.replace(/[^0-9]/g, '');\n\n  if (!raw.startsWith('+')) {\n    if (digits.startsWith('00')) {\n      // \"00\" international prefix instead of \"+\" (e.g. 0063...)\n      digits = digits.slice(2);\n    } else if (digits.startsWith('0') && DEFAULT_COUNTRY_CODE) {\n      // Local number: swap the leading 0 for the default country code\n      digits = DEFAULT_COUNTRY_CODE + digits.slice(1);\n    }\n  }\n\n  // E.164: country code + number, 8-15 digits, never starts with 0\n  const valid = digits.length >= 8 && digits.length <= 15 && !digits.startsWith('0');\n\n  return {\n    json: {\n      ...item.json,\n      'Phone Number': valid ? '+' + digits : 'incorrect format'\n    }\n  };\n});"
       },
       "id": "a0ba97fc-b162-42f0-bbbc-57bbd4d2fc8f",
       "name": "Standardize Data",
@@ -146,7 +146,7 @@
           "value": {
             "Date": "={{ $now.format('yyyy-MM-dd hh:mm a') }}",
             "Name": "={{ $json.Name }}",
-            "Phone": "={{ $json['Phone Number'] }}",
+            "Phone": "={{ $('On form submission').first().json['Phone Number'] }}",
             "Email": "={{ $json.Email }}",
             "Company": "={{ $json['Company Name'] }}",
             "Role": "={{ $json.Role }}",
@@ -320,7 +320,7 @@
         "genericAuthType": "httpBearerAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"assistantId\": \"YOUR_VAPI_ASSISTANT_ID\",\n  \"phoneNumberId\": \"YOUR_VAPI_PHONE_NUMBER_ID\",\n  \"customers\": [\n    {\n      \"number\": \"{{ $json['Phone Number'] }}\"\n    }\n  ],\n  \"assistantOverrides\": {\n    \"variableValues\": {\n      \"lead_name\": \"{{ $json.Name }}\",\n      \"lead_company_name\": \"{{ $json['Company Name'] }}\",\n      \"lead_request\": \"{{ $json.Request }}\"\n    }\n  }\n}\n",
+        "jsonBody": "={\n  \"assistantId\": \"YOUR_VAPI_ASSISTANT_ID\",\n  \"phoneNumberId\": \"YOUR_VAPI_PHONE_NUMBER_ID\",\n  \"customers\": [\n    {\n      \"number\": {{ JSON.stringify($json['Phone Number'] ?? '') }}\n    }\n  ],\n  \"assistantOverrides\": {\n    \"variableValues\": {\n      \"lead_name\": {{ JSON.stringify($json.Name ?? '') }},\n      \"lead_company_name\": {{ JSON.stringify($json['Company Name'] ?? '') }},\n      \"lead_request\": {{ JSON.stringify($json.Request ?? '') }}\n    }\n  }\n}\n",
         "options": {}
       },
       "id": "8f56e905-244e-4a7b-b183-7ce192d2db94",
@@ -464,7 +464,7 @@
       "typeVersion": 2.3,
       "position": [
         3232,
-        768
+        272
       ]
     },
     {
@@ -488,13 +488,13 @@
           "mappingMode": "defineBelow",
           "value": {
             "Date": "={{ $now.format('yyyy-MM-dd hh:mm a') }}",
-            "Name": "={{ $('On form submission').item.json.Name }}",
-            "Phone": "={{ $('On form submission').item.json['Phone Number'] }}",
-            "Email": "={{ $('On form submission').item.json.Email }}",
-            "Company": "={{ $('On form submission').item.json['Company Name'] }}",
-            "Role": "={{ $('On form submission').item.json.Role }}",
-            "Request": "={{ $('On form submission').item.json.Request }}",
-            "Company Size": "={{ $('On form submission').item.json['Company Size'] }}",
+            "Name": "={{ $('On form submission').first().json.Name }}",
+            "Phone": "={{ $('On form submission').first().json['Phone Number'] }}",
+            "Email": "={{ $('On form submission').first().json.Email }}",
+            "Company": "={{ $('On form submission').first().json['Company Name'] }}",
+            "Role": "={{ $('On form submission').first().json.Role }}",
+            "Request": "={{ $('On form submission').first().json.Request }}",
+            "Company Size": "={{ $('On form submission').first().json['Company Size'] }}",
             "Service Interest": "N/A",
             "Motivation": "N/A",
             "Urgency": "N/A",
@@ -651,8 +651,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        3584,
-        656
+        3456,
+        160
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -691,7 +691,7 @@
       "typeVersion": 2.3,
       "position": [
         3456,
-        304
+        384
       ]
     },
     {
@@ -715,13 +715,13 @@
           "mappingMode": "defineBelow",
           "value": {
             "Date": "={{ $now.format('yyyy-MM-dd hh:mm a') }}",
-            "Name": "={{ $('On form submission').item.json.Name }}",
-            "Phone": "={{ $('On form submission').item.json['Phone Number'] }}",
-            "Email": "={{ $('On form submission').item.json.Email }}",
-            "Company": "={{ $('On form submission').item.json['Company Name'] }}",
-            "Role": "={{ $('On form submission').item.json.Role }}",
-            "Request": "={{ $('On form submission').item.json.Request }}",
-            "Company Size": "={{ $('On form submission').item.json['Company Size'] }}",
+            "Name": "={{ $('On form submission').first().json.Name }}",
+            "Phone": "={{ $('On form submission').first().json['Phone Number'] }}",
+            "Email": "={{ $('On form submission').first().json.Email }}",
+            "Company": "={{ $('On form submission').first().json['Company Name'] }}",
+            "Role": "={{ $('On form submission').first().json.Role }}",
+            "Request": "={{ $('On form submission').first().json.Request }}",
+            "Company Size": "={{ $('On form submission').first().json['Company Size'] }}",
             "Service Interest": "N/A",
             "Motivation": "N/A",
             "Urgency": "N/A",
@@ -874,11 +874,11 @@
         "options": {}
       },
       "id": "b9834404-e6ef-4db5-9b08-f2f5769f2fb0",
-      "name": "Log Voicemal",
+      "name": "Log Voicemail",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        3632,
+        3680,
         304
       ],
       "credentials": {
@@ -909,20 +909,20 @@
           "mappingMode": "defineBelow",
           "value": {
             "Date": "={{ $now.format('yyyy-MM-dd hh:mm a') }}",
-            "Name": "={{ $('On form submission').item.json.Name }}",
-            "Phone": "={{ $('On form submission').item.json['Phone Number'] }}",
-            "Email": "={{ $('On form submission').item.json.Email }}",
-            "Company": "={{ $('On form submission').item.json['Company Name'] }}",
-            "Role": "={{ $('On form submission').item.json.Role }}",
-            "Request": "={{ $('On form submission').item.json.Request }}",
-            "Company Size": "={{ $('On form submission').item.json['Company Size'] }}",
-            "Intent?": "={{ $json.artifact.structuredOutputs['YOUR_INTENT_OUTPUT_ID'].result }}",
-            "Past Experience": "={{ $json.artifact.structuredOutputs['YOUR_PAST_EXPERIENCE_OUTPUT_ID'].result }}",
-            "Budget": "={{ $json.artifact.structuredOutputs['YOUR_BUDGET_OUTPUT_ID'].result }}",
-            "Status": "=Complete",
-            "Motivation": "={{ $json.artifact.structuredOutputs['YOUR_MOTIVATION_OUTPUT_ID'].result }}",
-            "Urgency": "={{ $json.artifact.structuredOutputs['YOUR_URGENCY_OUTPUT_ID'].result }}",
-            "Service Interest": "={{ $json.artifact.structuredOutputs['YOUR_SERVICE_INTEREST_OUTPUT_ID'].result }}"
+            "Name": "={{ $('On form submission').first().json.Name }}",
+            "Phone": "={{ $('On form submission').first().json['Phone Number'] }}",
+            "Email": "={{ $('On form submission').first().json.Email }}",
+            "Company": "={{ $('On form submission').first().json['Company Name'] }}",
+            "Role": "={{ $('On form submission').first().json.Role }}",
+            "Request": "={{ $('On form submission').first().json.Request }}",
+            "Company Size": "={{ $('On form submission').first().json['Company Size'] }}",
+            "Intent?": "={{ $json.artifact?.structuredOutputs?.['YOUR_INTENT_OUTPUT_ID']?.result ?? 'N/A' }}",
+            "Past Experience": "={{ $json.artifact?.structuredOutputs?.['YOUR_PAST_EXPERIENCE_OUTPUT_ID']?.result ?? 'N/A' }}",
+            "Budget": "={{ $json.artifact?.structuredOutputs?.['YOUR_BUDGET_OUTPUT_ID']?.result ?? 'N/A' }}",
+            "Status": "={{ ['customer-ended-call', 'assistant-ended-call', 'assistant-said-end-call-phrase', 'assistant-ended-call-after-message-spoken', 'assistant-ended-call-with-hangup-task', 'assistant-forwarded-call'].includes($json.endedReason) ? 'Complete' : 'Ended: ' + $json.endedReason }}",
+            "Motivation": "={{ $json.artifact?.structuredOutputs?.['YOUR_MOTIVATION_OUTPUT_ID']?.result ?? 'N/A' }}",
+            "Urgency": "={{ $json.artifact?.structuredOutputs?.['YOUR_URGENCY_OUTPUT_ID']?.result ?? 'N/A' }}",
+            "Service Interest": "={{ $json.artifact?.structuredOutputs?.['YOUR_SERVICE_INTEREST_OUTPUT_ID']?.result ?? 'N/A' }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -1072,7 +1072,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        3632,
+        3680,
         464
       ],
       "credentials": {
@@ -1091,14 +1091,241 @@
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
-        3184,
-        464
+        2864,
+        576
       ],
       "webhookId": "946cdcac-2fe7-42e2-b5d4-1378bc142037"
     },
     {
       "parameters": {
-        "content": "# 🛠️ Setup Guide  \n**Author:** [Nate Herk](https://www.youtube.com/@nateherk)\n\nFollow the steps below to get this workflow up and running:\n\n---\n\n### ✅ Step 1: Add Your [VAPI](https://vapi.ai/) API Key  \n- Grab your API key from VAPI  \n- In n8n, create a **Generic Credential** using **Bearer Auth**  \n- Paste your VAPI API key into the **two HTTP Request** nodes that require VAPI\n\n---\n\n### ✅ Step 2: Add the System Prompt to Your VAPI Assistant  \n- Open your VAPI Assistant settings  \n- Copy/paste the system prompt from this doc:  \n  👉 **System Prompt (Copy Link):** [Google Doc](https://docs.google.com/document/u/1/d/1IQV-azxjKCdrxhqOespddFFKEJY8CXjObINN4xFn3es/copy)\n\n---\n\n### ✅ Step 3: Connect a Phone Number in VAPI  \n- Connect (or purchase) a phone number inside VAPI  \n- In the **Call Lead** HTTP Request node, make sure you set:  \n  - **Your Assistant ID**  \n  - **Your Phone Number ID**\n\n---\n\n### ✅ Step 4: Connect the Google Sheet Template  \n- Make a copy of the template here:  \n  👉 **Google Sheet Template (Copy Link):** [Google Sheet](https://docs.google.com/spreadsheets/u/1/d/1NEEmrQhRC0cGLyYKa0qTr5e72Iub38_tZFs4l37PwTk/copy)  \n- Connect your Google credentials in n8n  \n- Point the workflow to **your copied sheet** (not the original template)\n\n---\n\n### 💡 Final Check  \nBefore running, confirm:\n- VAPI key is present in both required HTTP Request nodes  \n- Assistant ID + Phone Number ID are correctly set in **Call Lead**  \n- Google Sheet connection points to your copied template\n",
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0bad9cb9-377f-43f6-862e-6c13e857319c",
+              "leftValue": "={{ $now.diff(DateTime.fromISO($json.createdAt), 'minutes').minutes }}",
+              "rightValue": 20,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0b6a726c-d53c-40dd-a273-fc36713ff21b",
+      "name": "Timed Out?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3232,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_LEADS_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Form Submission Outbound Caller",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_LEADS_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_LEADS_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.format('yyyy-MM-dd hh:mm a') }}",
+            "Name": "={{ $('On form submission').first().json.Name }}",
+            "Phone": "={{ $('On form submission').first().json['Phone Number'] }}",
+            "Email": "={{ $('On form submission').first().json.Email }}",
+            "Company": "={{ $('On form submission').first().json['Company Name'] }}",
+            "Role": "={{ $('On form submission').first().json.Role }}",
+            "Request": "={{ $('On form submission').first().json.Request }}",
+            "Company Size": "={{ $('On form submission').first().json['Company Size'] }}",
+            "Service Interest": "N/A",
+            "Motivation": "N/A",
+            "Urgency": "N/A",
+            "Past Experience": "N/A",
+            "Budget": "N/A",
+            "Intent?": "N/A",
+            "Status": "=Timed out (last status: {{ $json.status }})"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Request",
+              "displayName": "Request",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company Size",
+              "displayName": "Company Size",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Service Interest",
+              "displayName": "Service Interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Motivation",
+              "displayName": "Motivation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Past Experience",
+              "displayName": "Past Experience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Intent?",
+              "displayName": "Intent?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "447f2bd1-21e3-4282-8409-90f01ab65cda",
+      "name": "Log Timed Out",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3456,
+        576
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "AwrYjYytxFcCNQkw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# 🛠️ Setup Guide  \n**Author:** [Nate Herk](https://www.youtube.com/@nateherk)\n\nFollow the steps below to get this workflow up and running:\n\n---\n\n### ✅ Step 1: Add Your [VAPI](https://vapi.ai/) API Key  \n- Grab your API key from VAPI  \n- In n8n, create a **Generic Credential** using **Bearer Auth**  \n- Paste your VAPI API key into the **two HTTP Request** nodes that require VAPI\n\n---\n\n### ✅ Step 2: Add the System Prompt to Your VAPI Assistant  \n- Open your VAPI Assistant settings  \n- Copy/paste the system prompt from this doc:  \n  👉 **System Prompt (Copy Link):** [Google Doc](https://docs.google.com/document/u/1/d/1IQV-azxjKCdrxhqOespddFFKEJY8CXjObINN4xFn3es/copy)\n\n---\n\n### ✅ Step 3: Connect a Phone Number in VAPI  \n- Connect (or purchase) a phone number inside VAPI  \n- In the **vapi** HTTP Request node, make sure you set:  \n  - **Your Assistant ID**  \n  - **Your Phone Number ID**\n\n---\n\n### ✅ Step 4: Connect the Google Sheet Template  \n- Make a copy of the template here:  \n  👉 **Google Sheet Template (Copy Link):** [Google Sheet](https://docs.google.com/spreadsheets/u/1/d/1NEEmrQhRC0cGLyYKa0qTr5e72Iub38_tZFs4l37PwTk/copy)  \n- Connect your Google credentials in n8n  \n- Point the workflow to **your copied sheet** (not the original template)\n\n---\n\n### 💡 Final Check  \nBefore running, confirm:\n- VAPI key is present in both required HTTP Request nodes  \n- Assistant ID + Phone Number ID are correctly set in **vapi**  \n- Google Sheet connection points to your copied template\n",
         "height": 1008,
         "width": 784
       },
@@ -1208,7 +1435,7 @@
         ],
         [
           {
-            "node": "Polling",
+            "node": "Timed Out?",
             "type": "main",
             "index": 0
           }
@@ -1237,7 +1464,7 @@
       "main": [
         [
           {
-            "node": "Log Voicemal",
+            "node": "Log Voicemail",
             "type": "main",
             "index": 0
           }
@@ -1261,11 +1488,30 @@
           }
         ]
       ]
+    },
+    "Timed Out?": {
+      "main": [
+        [
+          {
+            "node": "Log Timed Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Polling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
-    "binaryMode": "separate"
+    "binaryMode": "separate",
+    "timezone": "Asia/Manila"
   },
   "staticData": null,
   "pinData": {},

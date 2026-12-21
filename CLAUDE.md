@@ -3,20 +3,22 @@
 n8n workflow exports (JSON) for an AI voice calling setup built on Vapi. Workflows are edited here as JSON, then re-imported into n8n.
 
 ## Files
-- `outbound_lead_qualifier.json` (export name `qnmu6GajES32L29K-Outbound_Lead_Qualifier.json`): the outbound caller agent.
-- `vapi_receptionist_tools.json` (export name `ecBP0TAc1ajXyeAY-Vapi_Voice_Receptionist_Tools.json`): tools for the inbound Vapi receptionist.
+- `workflows/outbound_lead_qualifier.json` (export name `qnmu6GajES32L29K-Outbound_Lead_Qualifier.json`): the outbound caller agent.
+- `workflows/vapi_receptionist_tools.json` (export name `ecBP0TAc1ajXyeAY-Vapi_Voice_Receptionist_Tools.json`): tools for the inbound Vapi receptionist.
 
 ## Outbound Lead Qualifier – flow
 1. **On form submission** (n8n Form Trigger): Name, Phone Number, Email, Company Name, Role, Request, Company Size.
-2. **Standardize Data** (Code): normalizes the phone to E.164, or sets it to `"incorrect format"`.
-3. **Incorrect Phone?** (IF): true → **Log Incorrect Phone**; false → **vapi**.
+2. **Standardize Data** (Code): normalizes the phone to E.164, or sets it to `"incorrect format"`. A local number with a leading 0 gets `DEFAULT_COUNTRY_CODE` (set at the top of the code: `'63'` = Philippines; `''` rejects local numbers instead).
+3. **Incorrect Phone?** (IF): true → **Log Incorrect Phone** (logs the phone exactly as typed); false → **vapi**.
 4. **vapi** (HTTP POST `https://api.vapi.ai/call`): batch body with `customers[]` and `assistantOverrides.variableValues` (`lead_name`, `lead_company_name`, `lead_request`). The response's call id is at `results[0].id`.
-5. **Wait** (60 s) → **Get Call Details** (GET `/call/{id}`) → **Limit** → **Ended?** (`status == "ended"`). If not ended, **Polling** (10 s) loops back to Get Call Details.
+5. **Wait** (60 s) → **Get Call Details** (GET `/call/{id}`) → **Limit** → **Ended?** (`status == "ended"`). If not ended, **Timed Out?** checks whether 20 minutes have passed since the call's `createdAt`: yes → **Log Timed Out** (Status "Timed out (last status: …)"); no → **Polling** (10 s) loops back to Get Call Details.
 6. **Call Failed?** (`endedReason` contains `error`, or is `customer-did-not-answer` / `customer-busy`) → **Log Call Failed**.
-7. **Voicemail?** (`endedReason == "voicemail"`) → **Log Voicemal** (Status "Call Back"); otherwise **Log Complete**, which reads `artifact.structuredOutputs[<id>].result`.
+7. **Voicemail?** (`endedReason == "voicemail"`) → **Log Voicemail** (Status "Call Back"); otherwise **Log Complete**, which reads `artifact.structuredOutputs[<id>].result` ("N/A" if missing). Its Status is "Complete" for normal endings (`customer-ended-call`, `assistant-ended-call`, `assistant-said-end-call-phrase`, `assistant-ended-call-after-message-spoken`, `assistant-ended-call-with-hangup-task`, `assistant-forwarded-call`) and `Ended: <endedReason>` for anything else (e.g. `silence-timed-out`, `exceeded-max-duration`, `twilio-failed-to-connect-call`).
 
 All logging goes to one Google Sheet ("Form Submission Outbound Caller", Sheet1) with these columns, which must match exactly:
 `Date, Name, Phone, Email, Company, Role, Request, Company Size, Service Interest, Motivation, Urgency, Past Experience, Budget, Intent?, Status`
+
+Date is written in Philippine time: the workflow settings set `"timezone": "Asia/Manila"`, which overrides the n8n server's timezone (n8n's default is America/New_York).
 
 Vapi structured output IDs used in Log Complete:
 | Column | Structured output ID |
@@ -28,14 +30,10 @@ Vapi structured output IDs used in Log Complete:
 | Urgency | YOUR_URGENCY_OUTPUT_ID |
 | Service Interest | YOUR_SERVICE_INTEREST_OUTPUT_ID |
 
-## Known issues (to fix)
-1. The vapi JSON body interpolates `Name` / `Company Name` / `Request` unescaped, so quotes or newlines break the request. Use `{{ JSON.stringify(...) }}`.
-2. Log Complete throws if a structured output is missing. Use `?.result ?? 'N/A'`.
-3. The polling loop has no max attempts. Add a cap of about 15–20 min and log "Timed out".
-4. Other `endedReason` values (silence-timed-out, failed-to-connect, etc.) fall through to "Complete". Log the real reason instead.
-5. Log Incorrect Phone writes `"incorrect format"` instead of the raw input. Use `$('On form submission').first().json['Phone Number']`.
-6. Local numbers without a country code (leading 0) are rejected. Optionally assume a default country code.
-7. Cleanup: the sticky note calls the node "Call Lead" but it is named `vapi`; "Log Voicemal" is a typo; prefer `$('On form submission').first()` over `.item` after the wait loop (paired-item errors).
+## Conventions (keep these when editing)
+- In the vapi JSON body, insert values as `{{ JSON.stringify(<value> ?? '') }}` with no surrounding quotes, never `"{{ ... }}"`, so quotes or newlines in form input can't break the request.
+- Read structured outputs as `$json.artifact?.structuredOutputs?.['<id>']?.result ?? 'N/A'`, so a missing output logs "N/A" instead of failing the node.
+- After the wait/poll loop, read form fields with `$('On form submission').first()`, not `.item` (avoids paired-item errors).
 
 ## Editing rules
 - Keep the file valid n8n export JSON: `nodes`, `connections`, `settings`. Connections reference nodes **by name**, so renaming a node means updating `connections` and every `$('Node Name')` expression.
@@ -48,6 +46,15 @@ Vapi structured output IDs used in Log Complete:
 - Exports contain credential **references** (id and name), not API keys. Never add API keys or tokens to these files.
 - Assistant ID, phone number ID and Google Sheet ID are in the JSON. Keep the repo private.
 - Credentials needed in n8n: Vapi API key as a Bearer Auth credential (used by both Vapi HTTP nodes), and Google Sheets OAuth2.
+
+## Testing
+Run the simulated test after every change, before importing:
+`node scripts/simulate.mjs --env "..\1.N8N WORKFLOW 1\.env"` (the `.env` holds `N8N_URL` and `N8N_API_KEY` for the local n8n at localhost:5678).
+- It runs the real outbound workflow on the local n8n in 13 scenarios: normal call, special characters, missing answers, voicemail, no answer, busy, provider error, silence timeout, failed to connect, max duration, a call that never ends (20-minute cap), a local number and a bad phone number.
+- Vapi and Google Sheets are mocked on 127.0.0.1, so no calls are made and nothing is written to the sheet.
+- The waits are shortened to 1 s, and the temporary harness workflows are deleted afterwards.
+- Options: `--verbose` shows each scenario's path, the body sent to Vapi and the sheet row; `--only a,b` runs a subset; `--keep` keeps the harness workflows.
+- Starting n8n can take about 2 minutes the first time after a reboot.
 
 ## Deploy
 Import into n8n via Workflows → Import from File (or paste the JSON), reconnect credentials, then test with the form's test URL before activating.

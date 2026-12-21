@@ -1,0 +1,3 @@
+# Local secrets: scripts/simulate.mjs can read N8N_URL and N8N_API_KEY from .env
+.env
+.env.*
